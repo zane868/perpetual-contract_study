@@ -72,14 +72,44 @@ export default function DealerWithdrawForm({ onWithdrawn, compact }: Props) {
     query: { enabled: Boolean(txHash), retry: true, retryDelay: 2000 },
   });
 
+  // 注意：useWaitForTransactionReceipt 在交易被 revert 时 isSuccess 仍为 true，
+  // 必须额外检查 receipt.status。否则会把失败当成功。
+  const receiptReverted =
+    confirm.isSuccess && confirm.data?.status === "reverted";
+
   useEffect(() => {
     if (!confirm.isSuccess || !txHash) return;
+    if (confirm.data?.status === "reverted") {
+      setErr(
+        "交易已在链上执行但被 revert（合约拒绝了本次取款）。" +
+          "最常见原因：账户仍有持仓，提取后不满足初始保证金要求（ACCOUNT_NOT_SAFE）；" +
+          "也可能金额超过可提额度。请先平仓或减少提取数量后重试。"
+      );
+      void refetchCredit();
+      return;
+    }
     void (async () => {
       await refetchCredit();
       setAmountHuman("");
       onWithdrawn?.(txHash);
     })();
-  }, [confirm.isSuccess, txHash, refetchCredit, onWithdrawn]);
+  }, [confirm.isSuccess, confirm.data, txHash, refetchCredit, onWithdrawn]);
+
+  // 提取钱包/合约错误里最有用的信息
+  const explainError = (e: unknown): string => {
+    if (!e) return "";
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/ACCOUNT_NOT_SAFE/i.test(msg)) {
+      return "账户不安全：有持仓时提取会导致保证金不足，请先平仓或减少提取金额。";
+    }
+    if (/WITHDRAW_INVALID/i.test(msg)) return "取款参数无效或被拒绝。";
+    if (/FAST_WITHDRAW_NOT_ALLOWED/i.test(msg)) return "当前未开启快速取款。";
+    if (/User rejected|user rejected|denied/i.test(msg)) return "你取消了钱包签名。";
+    if (/insufficient funds/i.test(msg)) return "钱包 ETH 不足以支付 gas。";
+    return msg;
+  };
+  const walletErrText = writeErr ? explainError(writeErr) : "";
+  const confirmErrText = confirm.isError ? explainError(confirm.error) : "";
 
   let amountWei: bigint | undefined;
   try {
@@ -89,13 +119,12 @@ export default function DealerWithdrawForm({ onWithdrawn, compact }: Props) {
   }
   // 预留 1 个最小单位避免精度边界
   const maxWithdrawable = primaryCredit != null && primaryCredit > 0n ? primaryCredit : 0n;
-  const amountOk =
-    amountWei !== undefined && amountWei > 0n && amountWei <= maxWithdrawable;
 
   const waitingWallet = writePending && !txHash;
   const waitingReceipt = Boolean(txHash) && confirm.isPending;
+  // 输入非法时按钮仍可点，以便点击后给出明确的失败原因，而不是静默灰掉
   const disabled =
-    !isConnected || !onSepolia || !amountOk || waitingWallet || waitingReceipt;
+    !isConnected || !onSepolia || waitingWallet || waitingReceipt;
 
   let btnLabel = "提取保证金";
   if (waitingWallet) btnLabel = "请在钱包中确认…";
@@ -167,7 +196,20 @@ export default function DealerWithdrawForm({ onWithdrawn, compact }: Props) {
             disabled={disabled}
             onClick={() => {
               setErr(null);
-              if (!address || amountWei === undefined || !isAddress(dealerAddress)) return;
+              if (!address || !isAddress(dealerAddress)) {
+                setErr("地址无效，无法发起取款。");
+                return;
+              }
+              if (amountWei === undefined || amountWei <= 0n) {
+                setErr("请输入大于 0 的提取数量。");
+                return;
+              }
+              if (amountWei > maxWithdrawable) {
+                setErr(
+                  `提取数量超过可提额度（${availableHuman ?? "0"} USDC）。`
+                );
+                return;
+              }
               resetWrite();
               // fastWithdraw：一步到账，isInternal=false 表示真实转出 ERC20
               writeContract({
@@ -189,17 +231,51 @@ export default function DealerWithdrawForm({ onWithdrawn, compact }: Props) {
             若账户有持仓且提取后不满足初始保证金要求，交易会 revert。
           </p>
 
-          {err ? <p className="text-sm text-red-400">{err}</p> : null}
-          {writeErr ? <p className="text-sm text-red-400">{writeErr.message}</p> : null}
-          {confirm.isError ? (
-            <p className="text-sm text-red-400">
-              {confirm.error?.message ?? "确认超时"}
-            </p>
+          {err ? (
+            <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3">
+              <p className="text-xs font-semibold text-red-300">提取失败</p>
+              <p className="mt-1 break-words text-xs leading-relaxed text-red-200">
+                {err}
+              </p>
+            </div>
           ) : null}
-          {confirm.isSuccess && txHash ? (
-            <p className="text-sm text-emerald-400">
-              已提交并确认：{txHash.slice(0, 12)}…
-            </p>
+
+          {walletErrText ? (
+            <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3">
+              <p className="text-xs font-semibold text-red-300">钱包调用失败</p>
+              <p className="mt-1 break-words text-xs leading-relaxed text-red-200">
+                {walletErrText}
+              </p>
+            </div>
+          ) : null}
+
+          {confirmErrText ? (
+            <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3">
+              <p className="text-xs font-semibold text-red-300">链上确认失败</p>
+              <p className="mt-1 break-words text-xs leading-relaxed text-red-200">
+                {confirmErrText}
+              </p>
+            </div>
+          ) : null}
+
+          {confirm.isSuccess && !receiptReverted && txHash ? (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3">
+              <p className="text-xs font-semibold text-emerald-300">提取成功</p>
+              <p className="mt-1 break-all font-mono text-xs text-emerald-200">
+                {txHash}
+              </p>
+            </div>
+          ) : null}
+
+          {txHash ? (
+            <a
+              href={`https://sepolia.etherscan.io/tx/${txHash}`}
+              target="_blank"
+              rel="noreferrer"
+              className="block text-xs text-[#B6F906] underline"
+            >
+              在 Etherscan 查看这笔交易 →
+            </a>
           ) : null}
         </>
       )}
