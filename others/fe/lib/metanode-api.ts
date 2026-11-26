@@ -643,3 +643,28 @@ export async function fetchMetanodeTrades(
   });
   return (await res.json()) as ListTradesRespDTO;
 }
+
+/** 钱包 USDC 余额/授权（后端代理读链，规避浏览器直连 RPC 失败） */
+export type WalletAssetDTO = {
+  code: number;
+  message: string;
+  usdcAddress: string;
+  balance: string;
+  balanceHuman: string;
+  allowance: string;
+  decimals: number;
+  dealerAddress: string;
+};
+
+export async function fetchWalletAsset(
+  trader: string,
+  spender?: string
+): Promise<WalletAssetDTO> {
+  const q = new URLSearchParams({ trader });
+  if (spender) q.set("spender", spender);
+  const res = await fetch(
+    `${METANODE_API_BASE}/api/v1/wallet/asset?${q}`,
+    { cache: "no-store" }
+  );
+  return (await res.json()) as WalletAssetDTO;
+}

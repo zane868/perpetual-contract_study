@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatUnits, isAddress, parseUnits } from "viem";
 import {
   useAccount,
@@ -20,6 +20,7 @@ import {
   sepoliaTestUsdcAbi,
 } from "@/lib/sepoliaTestUsdc";
 import { erc20Decimals, formatTokenAmount } from "@/lib/tokenAmount";
+import { fetchWalletAsset } from "@/lib/metanode-api";
 
 const RECEIPT_TIMEOUT_MS = 180_000;
 
@@ -51,8 +52,9 @@ export default function DealerDepositForm({ onDeposited, compact }: Props) {
   const dec = erc20Decimals(decimals, 6);
 
   const {
-    data: rawBalance,
-    isPending: balancePending,
+    data: rpcBalance,
+    isPending: balancePendingRpc,
+    isError: balanceErrorRpc,
     refetch: refetchBalance,
   } = useReadContract({
     address: usdcAddress,
@@ -60,20 +62,64 @@ export default function DealerDepositForm({ onDeposited, compact }: Props) {
     functionName: "balanceOf",
     args: address ? [address] : undefined,
     chainId: sepolia.id,
-    query: { enabled: Boolean(address && onSepolia) },
+    query: { enabled: Boolean(address && onSepolia), retry: 1 },
   });
 
   const {
-    data: rawAllowance,
-    refetch: refetchAllowance,
+    data: rpcAllowance,
+    refetch: refetchAllowanceRpc,
   } = useReadContract({
     address: usdcAddress,
     abi: sepoliaTestUsdcAbi,
     functionName: "allowance",
     args: address ? [address, dealerAddress] : undefined,
     chainId: sepolia.id,
-    query: { enabled: Boolean(address && onSepolia) },
+    query: { enabled: Boolean(address && onSepolia), retry: 1 },
   });
+
+  // 浏览器直连公共 RPC 在部分网络下不可达，fallback 到后端代理
+  const [proxyAsset, setProxyAsset] = useState<{
+    balance: bigint;
+    allowance: bigint;
+  } | null>(null);
+  const [proxyLoading, setProxyLoading] = useState(false);
+  const [proxyErr, setProxyErr] = useState<string | null>(null);
+
+  const loadProxy = useCallback(async () => {
+    if (!address || !onSepolia) return;
+    setProxyLoading(true);
+    setProxyErr(null);
+    try {
+      const r = await fetchWalletAsset(address, dealerAddress);
+      if (r.code === 0) {
+        setProxyAsset({
+          balance: BigInt(r.balance || "0"),
+          allowance: BigInt(r.allowance || "0"),
+        });
+      } else {
+        setProxyErr(r.message || `code=${r.code}`);
+      }
+    } catch (e) {
+      setProxyErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setProxyLoading(false);
+    }
+  }, [address, onSepolia, dealerAddress]);
+
+  useEffect(() => {
+    void loadProxy();
+  }, [loadProxy]);
+
+  // RPC 失败或 RPC 一直 pending 时，用代理结果
+  const useProxy = balanceErrorRpc || proxyAsset !== null;
+  const rawBalance = useProxy ? proxyAsset?.balance : rpcBalance;
+  const rawAllowance = useProxy ? proxyAsset?.allowance : rpcAllowance;
+  const balancePending = useProxy ? proxyLoading && !proxyAsset : balancePendingRpc;
+
+  const refetchAllowance = useCallback(async () => {
+    await refetchAllowanceRpc();
+    await loadProxy();
+  }, [refetchAllowanceRpc, loadProxy]);
 
   const walletBalance = useMemo(
     () => formatTokenAmount(rawBalance, dec, 2),
@@ -135,6 +181,7 @@ export default function DealerDepositForm({ onDeposited, compact }: Props) {
       if (step === "depositing") {
         await refetchBalance();
         await refetchAllowance();
+        await loadProxy();
         setAmountHuman("");
         setStep("idle");
         onDeposited?.(txHash);
@@ -151,6 +198,7 @@ export default function DealerDepositForm({ onDeposited, compact }: Props) {
     dealerAddress,
     refetchAllowance,
     refetchBalance,
+    loadProxy,
     resetWrite,
     writeContract,
     onDeposited,
@@ -216,7 +264,24 @@ export default function DealerDepositForm({ onDeposited, compact }: Props) {
             <span className="font-mono text-white">
               {balancePending ? "读取中…" : `${walletBalance} USDC`}
             </span>
+            {rawBalance == null && !balancePending ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void refetchBalance();
+                  void loadProxy();
+                }}
+                className="ml-2 text-xs text-[#B6F906] underline"
+              >
+                重试
+              </button>
+            ) : null}
           </div>
+          {rawBalance == null && proxyErr ? (
+            <p className="text-xs text-amber-300">
+              余额读取失败（{proxyErr}），可点「重试」，或直接在钱包中查看 USDC 余额。
+            </p>
+          ) : null}
 
           <div className="space-y-1">
             <label className="text-xs text-muted">保证金数量</label>

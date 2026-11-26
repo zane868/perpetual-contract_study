@@ -55,6 +55,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Path:    "/withdraws",
 				Handler: account.ListWithdrawsHandler(serverCtx),
 			},
+			{
+				// 钱包 USDC 余额/授权额度（后端代理读链，规避浏览器直连 RPC 失败）
+				Method:  http.MethodGet,
+				Path:    "/wallet/asset",
+				Handler: account.GetWalletAssetHandler(serverCtx),
+			},
 		},
 		rest.WithPrefix("/api/v1"),
 	)

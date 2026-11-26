@@ -474,3 +474,61 @@ func (c *Client) SubmitFundingRateUpdate(ctx context.Context, perps []common.Add
 	}
 	return signed, nil
 }
+
+// WalletUSDCBalance 返回某地址的 USDC（primaryAsset）链上余额。
+// 供前端在 HTTP/受限网络下绕开浏览器直连 RPC 失败的问题。
+func (c *Client) WalletUSDCBalance(ctx context.Context, holder common.Address) (*big.Int, error) {
+	usdc := common.HexToAddress(c.cfg.UsdcAddress)
+	if usdc == (common.Address{}) {
+		return nil, fmt.Errorf("UsdcAddress 未配置")
+	}
+	// balanceOf(address) selector = 0x70a08231
+	args, err := abi.NewType("address", "", nil)
+	if err != nil {
+		return nil, err
+	}
+	packed, err := abi.Arguments{{Type: args}}.Pack(holder)
+	if err != nil {
+		return nil, err
+	}
+	data := append([]byte{0x70, 0xa0, 0x82, 0x31}, packed...)
+	out, err := c.eth.CallContract(ctx, ethereum.CallMsg{To: &usdc, Data: data}, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) < 32 {
+		return nil, fmt.Errorf("balanceOf 返回长度异常: %d", len(out))
+	}
+	return new(big.Int).SetBytes(out[:32]), nil
+}
+
+// USDCAllowance 返回 owner 授权给 spender 的 USDC 额度。
+func (c *Client) USDCAllowance(ctx context.Context, owner, spender common.Address) (*big.Int, error) {
+	usdc := common.HexToAddress(c.cfg.UsdcAddress)
+	if usdc == (common.Address{}) {
+		return nil, fmt.Errorf("UsdcAddress 未配置")
+	}
+	// allowance(address,address) selector = 0xdd62ed3e
+	tAddr, err := abi.NewType("address", "", nil)
+	if err != nil {
+		return nil, err
+	}
+	packed, err := abi.Arguments{{Type: tAddr}, {Type: tAddr}}.Pack(owner, spender)
+	if err != nil {
+		return nil, err
+	}
+	data := append([]byte{0xdd, 0x62, 0xed, 0x3e}, packed...)
+	out, err := c.eth.CallContract(ctx, ethereum.CallMsg{To: &usdc, Data: data}, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) < 32 {
+		return nil, fmt.Errorf("allowance 返回长度异常: %d", len(out))
+	}
+	return new(big.Int).SetBytes(out[:32]), nil
+}
+
+// USDCAddress 返回配置的主资产地址。
+func (c *Client) USDCAddress() common.Address {
+	return common.HexToAddress(c.cfg.UsdcAddress)
+}

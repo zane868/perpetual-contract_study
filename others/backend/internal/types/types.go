@@ -501,3 +501,21 @@ type GetOrderPreviewResp struct {
 	Message string       `json:"message"`
 	Preview OrderPreview `json:"preview"`
 }
+
+// ---------- 钱包链上资产查询（浏览器 RPC 受限时走后端代理） ----------
+
+type GetWalletAssetReq struct {
+	Trader  string `form:"trader"`
+	Spender string `form:"spender,optional"`
+}
+
+type GetWalletAssetResp struct {
+	Code          int    `json:"code"`
+	Message       string `json:"message"`
+	UsdcAddress   string `json:"usdcAddress"`
+	Balance       string `json:"balance"`
+	BalanceHuman  string `json:"balanceHuman"`
+	Allowance     string `json:"allowance"`
+	Decimals      int    `json:"decimals"`
+	DealerAddress string `json:"dealerAddress"`
+}
