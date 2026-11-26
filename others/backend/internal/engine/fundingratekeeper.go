@@ -150,6 +150,9 @@ func (k *FundingRateKeeper) indexPrice(ctx context.Context, market config.Market
 			}
 		}
 	}
+	// 外部行情源不可用时回退到链上标记价：
+	// 此时 premium=(mark-index)=0，资金费率为 0，测试环境行为可预测。
+
 	if k.chain == nil {
 		return big.NewInt(0)
 	}

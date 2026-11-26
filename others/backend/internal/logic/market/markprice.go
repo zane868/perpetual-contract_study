@@ -105,15 +105,23 @@ func ResolveOpenQuote(ctx context.Context, svcCtx *svc.ServiceContext, perpAddre
 	return out
 }
 
+// resolveIndexDisplay 现货指数展示值。
+// 优先外部行情源（Coinbase/OKX/Binance 加权）；关闭行情源时回退到链上 getMarkPrice，
+// 便于测试环境把 mark/index 统一到同一口径。
 func resolveIndexDisplay(svcCtx *svc.ServiceContext, perp string) string {
-	if svcCtx.IndexPrice == nil {
-		return ""
+	if svcCtx.IndexPrice != nil {
+		if d, ok := svcCtx.IndexPrice.IndexPriceDisplay(perp); ok && strings.TrimSpace(d) != "" {
+			return d
+		}
+		if raw, ok := svcCtx.IndexPrice.IndexPrice1e6(perp); ok {
+			return listener.FormatIndexDisplayFrom1e6(raw)
+		}
 	}
-	if d, ok := svcCtx.IndexPrice.IndexPriceDisplay(perp); ok {
-		return d
-	}
-	if raw, ok := svcCtx.IndexPrice.IndexPrice1e6(perp); ok {
-		return listener.FormatIndexDisplayFrom1e6(raw)
+	// 回退：链上标记价
+	if svcCtx.Chain != nil {
+		if mp, err := svcCtx.Chain.GetMarkPrice(context.Background(), common.HexToAddress(perp)); err == nil && mp.Sign() > 0 {
+			return FormatMarkDisplay(mp.String())
+		}
 	}
 	return ""
 }

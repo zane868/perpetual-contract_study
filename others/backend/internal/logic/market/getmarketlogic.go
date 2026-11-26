@@ -38,7 +38,7 @@ func (l *GetMarketLogic) GetMarket(req *types.GetMarketReq) (resp *types.GetMark
 				}
 			}
 			applyMarkPrice(&found, l.ctx, l.svcCtx, m.Address)
-			applyIndexPrice(&found, l.svcCtx.IndexPrice, m.Address)
+			applyIndexPrice(&found, l.svcCtx, m.Address)
 			applyRiskParams(&found, l.ctx, l.svcCtx, m.Address, m)
 			return &types.GetMarketResp{Code: 0, Message: "ok", Market: found}, nil
 		}

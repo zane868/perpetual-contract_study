@@ -63,6 +63,10 @@ func main() {
 		defer treasuryWatcher.Stop()
 	}
 
+	// 现货行情源（可选）：
+	//   SpotIndex.Enabled=true  → 三所加权（Coinbase:OKX:Binance）
+	//   SpotIndex.Enabled=false + Coinbase.Enabled=true → 仅 Coinbase
+	//   两者都关闭 → 不启动外部行情，index 由链上 getMarkPrice 回退填充
 	var indexFeed listener.IndexPriceProvider
 	if c.SpotIndex.Enabled {
 		composite := listener.NewCompositeSpotIndex(ctx)
@@ -71,11 +75,13 @@ func main() {
 		defer composite.Stop()
 		w := listener.SpotWeights{c.SpotIndex.CoinbaseWeight, c.SpotIndex.OkxWeight, c.SpotIndex.BinanceWeight}.Normalized()
 		logx.Infof("spot index: composite Coinbase:OKX:Binance weights %d:%d:%d", w.Coinbase, w.Okx, w.Binance)
-	} else {
+	} else if c.Coinbase.Enabled {
 		coinbaseFeed := listener.NewCoinbaseFeed(ctx)
 		coinbaseFeed.Start()
 		indexFeed = coinbaseFeed
 		defer coinbaseFeed.Stop()
+	} else {
+		logx.Info("spot index: disabled, indexPrice falls back to on-chain getMarkPrice")
 	}
 	ctx.IndexPrice = indexFeed
 

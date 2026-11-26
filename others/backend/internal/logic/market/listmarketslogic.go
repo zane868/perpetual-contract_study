@@ -41,7 +41,7 @@ func (l *ListMarketsLogic) ListMarkets(req *types.ListMarketsReq) (resp *types.L
 			}
 		}
 		applyMarkPrice(&pm, l.ctx, l.svcCtx, m.Address)
-		applyIndexPrice(&pm, l.svcCtx.IndexPrice, m.Address)
+		applyIndexPrice(&pm, l.svcCtx, m.Address)
 		applyRiskParams(&pm, l.ctx, l.svcCtx, m.Address, m)
 		markets = append(markets, pm)
 	}
