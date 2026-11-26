@@ -29,6 +29,43 @@ export const metaNodeDealerAbi = [
     ],
     stateMutability: "view",
   },
+  {
+    type: "function",
+    name: "requestWithdraw",
+    inputs: [
+      { name: "from", type: "address" },
+      { name: "primaryAmount", type: "uint256" },
+      { name: "secondaryAmount", type: "uint256" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "executeWithdraw",
+    inputs: [
+      { name: "from", type: "address" },
+      { name: "to", type: "address" },
+      { name: "isInternal", type: "bool" },
+      { name: "param", type: "bytes" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "fastWithdraw",
+    inputs: [
+      { name: "from", type: "address" },
+      { name: "to", type: "address" },
+      { name: "primaryAmount", type: "uint256" },
+      { name: "secondaryAmount", type: "uint256" },
+      { name: "isInternal", type: "bool" },
+      { name: "param", type: "bytes" },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
 ] as const satisfies Abi;
 
 export function resolveDealerAddress(): `0x${string}` {

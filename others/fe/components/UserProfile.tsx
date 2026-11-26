@@ -16,6 +16,7 @@ import { useMetanodeAuth } from "@/lib/useMetanodeAuth";
 import { resolveTreasuryAddress } from "@/lib/sepoliaTestUsdc";
 import UsdcDepositModal from "@/components/UsdcDepositModal";
 import DealerDepositModal from "@/components/DealerDepositModal";
+import DealerWithdrawModal from "@/components/DealerWithdrawModal";
 
 const USDC_DECIMALS = 6;
 const DEPOSIT_POLL_MS = 5_000;
@@ -61,6 +62,7 @@ export default function UserProfile({ onBack }: Props) {
   const [err, setErr] = useState<string | null>(null);
   const [depositOpen, setDepositOpen] = useState(false);
   const [dealerDepositOpen, setDealerDepositOpen] = useState(false);
+  const [dealerWithdrawOpen, setDealerWithdrawOpen] = useState(false);
   const [syncingDeposit, setSyncingDeposit] = useState(false);
   const [syncTxHash, setSyncTxHash] = useState<string | null>(null);
   const [syncAttempt, setSyncAttempt] = useState(0);
@@ -261,13 +263,22 @@ export default function UserProfile({ onBack }: Props) {
             <section className="rounded-xl border border-emerald-500/20 bg-panel p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-white">链上保证金（Dealer）</h2>
-                <button
-                  type="button"
-                  onClick={() => setDealerDepositOpen(true)}
-                  className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:opacity-90"
-                >
-                  存入保证金
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDealerDepositOpen(true)}
+                    className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:opacity-90"
+                  >
+                    存入保证金
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDealerWithdrawOpen(true)}
+                    className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:opacity-90"
+                  >
+                    提取保证金
+                  </button>
+                </div>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-muted">
                 调用{" "}
@@ -463,6 +474,11 @@ export default function UserProfile({ onBack }: Props) {
         open={dealerDepositOpen}
         onClose={() => setDealerDepositOpen(false)}
         onDeposited={() => void load()}
+      />
+      <DealerWithdrawModal
+        open={dealerWithdrawOpen}
+        onClose={() => setDealerWithdrawOpen(false)}
+        onWithdrawn={() => void load()}
       />
     </div>
   );
