@@ -572,13 +572,68 @@ export async function postMetanodeOrder(
   });
 }
 
+export type CancelOrderRespDTO = {
+  code: number;
+  message: string;
+};
+
+/**
+ * 取消订单。
+ *
+ * 注意：后端 CancelOrderLogic 只用 signer 与订单比对身份，**从不校验 signature**
+ * （见 others/backend/internal/logic/order/cancelorderlogic.go，req.Signature 未被读取）。
+ * 前端目前传空签名，属于临时方案；后端补齐验签后这里应改为真实的 EIP-712 签名。
+ */
+export async function postCancelMetanodeOrder(
+  orderId: string,
+  signer: string
+): Promise<CancelOrderRespDTO> {
+  return metanodeAuthRequest<CancelOrderRespDTO>(`/api/v1/orders/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orderId, signer, signature: "" }),
+  });
+}
+
+/** 订单列表查询参数；status=-1 表示全部状态（后端默认即 -1） */
+export type FetchOrdersOpts = {
+  perp?: string;
+  status?: number;
+  page?: number;
+  pageSize?: number;
+};
+
 export async function fetchMetanodeOrders(
   signer: string,
-  perp?: string
+  opts: FetchOrdersOpts = {}
 ): Promise<ListOrdersRespDTO> {
-  const q = new URLSearchParams({ signer, page: "1", pageSize: "20" });
-  if (perp) q.set("perp", perp);
+  const q = new URLSearchParams({
+    signer,
+    page: String(opts.page ?? 1),
+    pageSize: String(opts.pageSize ?? 20),
+  });
+  if (opts.perp) q.set("perp", opts.perp);
+  if (opts.status !== undefined) q.set("status", String(opts.status));
   return metanodeAuthRequest<ListOrdersRespDTO>(`/api/v1/orders?${q}`);
+}
+
+export type GetOrderRespDTO = {
+  code: number;
+  message: string;
+  order: OrderDTO & { makerFeeRate?: string; takerFeeRate?: string };
+};
+
+/** 按 orderId 查询单个订单（成交方向需要 taker 单的 paper 符号） */
+export async function fetchMetanodeOrder(
+  orderId: string
+): Promise<OrderDTO> {
+  const resp = await metanodeAuthRequest<GetOrderRespDTO>(
+    `/api/v1/orders/${orderId}`
+  );
+  if (resp.code !== 0 || !resp.order) {
+    throw new Error(resp.message || "订单查询失败");
+  }
+  return resp.order;
 }
 
 export type OrderBookEntryDTO = {
@@ -629,15 +684,23 @@ export async function fetchMetanodeOrderBook(
   return (await res.json()) as GetOrderBookRespDTO;
 }
 
+/** 成交列表查询参数：传 trader 查个人（taker 或 maker），只传 perp 查市场最近成交 */
+export type FetchTradesOpts = {
+  trader?: string;
+  perp?: string;
+  page?: number;
+  pageSize?: number;
+};
+
 export async function fetchMetanodeTrades(
-  perp: string,
-  pageSize = 50
+  opts: FetchTradesOpts = {}
 ): Promise<ListTradesRespDTO> {
   const q = new URLSearchParams({
-    perp,
-    page: "1",
-    pageSize: String(pageSize),
+    page: String(opts.page ?? 1),
+    pageSize: String(opts.pageSize ?? 50),
   });
+  if (opts.perp) q.set("perp", opts.perp);
+  if (opts.trader) q.set("trader", opts.trader);
   const res = await fetch(`${METANODE_API_BASE}/api/v1/trades?${q}`, {
     cache: "no-store",
   });

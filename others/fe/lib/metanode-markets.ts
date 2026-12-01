@@ -47,3 +47,26 @@ export function paperToSize(raw: string): number {
     return 0;
   }
 }
+
+/**
+ * 地址 → 市场名（BTC-PERP / ETH-PERP）。静态表打底，
+ * /api/v1/markets 返回后可用 primePerpNames 覆盖为权威名称。
+ */
+const perpNameByAddress = new Map<string, string>(
+  SEPOLIA_METANODE_MARKETS.map((m) => [m.address.toLowerCase(), m.name])
+);
+
+export function primePerpNames(markets: { address: string; name?: string }[]) {
+  for (const m of markets) {
+    const key = m.address?.trim().toLowerCase();
+    const name = m.name?.trim();
+    if (key && name) perpNameByAddress.set(key, name);
+  }
+}
+
+/** 地址 → 名称；未知时退回地址前 8 位（与 Positions 一致） */
+export function perpLabel(address: string): string {
+  const name = perpNameByAddress.get(address?.trim().toLowerCase() ?? "");
+  if (name) return name;
+  return address ? `${address.slice(0, 8)}…` : "—";
+}
